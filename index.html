@@ -165,7 +165,7 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
         <option value="mesant">Mes pasado</option>
         <option value="90">Últimos 90 días</option>
         <option value="anio">Este año</option>
-        <option value="todo">Todo (desde la apertura de Car One)</option>
+        <option value="todo">Todo el historial (desde nov 2021)</option>
         <option value="custom">Personalizado</option>
       </select>
       <input type="date" id="desde" aria-label="Desde">
@@ -255,14 +255,14 @@ const TEMAS = ['Atención y asesoramiento', 'Cajas y espera', 'Stock y talles', 
   'Local y orden', 'Compra web y retiros', 'Cambios y devoluciones', 'Calidad de productos'].map(t => ({ t, k: [] }));
 [
   ['atencion','atendi','atent','amable','amabil','asesor','aseso','simpatic','servicial','predispos','disposicion','ayud','trato','dedicacion','pacien','genia','genio','crack','capo','gentil','carism','cordial','conocimiento','explic','informad'],
-  ['caja','cajer','cola','fila','espera','demor','lento','lenta','rapid','agil','autocaja'],
+  ['caja','cajer','cola$','colas$','fila$','espera','demor','lento','lenta','rapid','agil','autocaja'],
   ['stock','talle','no habia','no tenian','no tienen','faltab','variedad','surtido','disponib','agotad','encontre','consigui'],
-  ['precio','caro','cara','barat','economic','oferta','descuento','promo','tarjeta','santander'],
+  ['precio','caro$','cara$','caros$','barat','economic','oferta','descuento','promo','tarjeta','santander'],
   ['taller','reparac','arregl','service','mecanic','bici','ajust'],
   ['local','orden','limpi','sucio','prolij','amplio','grande','comod','espacio','lindo','hermoso'],
   ['web','online','pedido','retir','envio','whatsapp','instagram','correo'],
   ['cambio','cambiar','devoluc','devolv','garantia','reembolso'],
-  ['calidad','durab','rompio','roto','rota'],
+  ['calidad','durab','rompio','roto$','rota$'],
 ].forEach((k, i) => TEMAS[i].k = k);
 
 // Nombres de pila comunes (sin tildes); los ambiguos solo cuentan con mayúscula.
@@ -294,7 +294,7 @@ const guardar = () => { try { localStorage.setItem('resenas-dk', JSON.stringify(
 /* ---- análisis de texto ---- */
 function temasDe(texto) {
   const t = ' ' + norm(texto).replace(/[^a-z0-9ñ]+/g, ' ') + ' ';
-  return TEMAS.filter(x => x.k.some(k => t.includes(' ' + k))).map(x => x.t);
+  return TEMAS.filter(x => x.k.some(k => k.endsWith('$') ? t.includes(' ' + k.slice(0, -1) + ' ') : t.includes(' ' + k))).map(x => x.t);
 }
 function colaboradoresDe(r) {
   const alias = CONF.alias || {}, excl = new Set((CONF.excluir || []).map(norm));
@@ -368,7 +368,7 @@ function render() {
     (info && info.rating ? '<br>' + coma(info.rating, 1) + ' ★ en Google · ' + info.total.toLocaleString('es-UY') + ' reseñas en total' : '');
 
   const K = [
-    ['Reseñas', k.n, todo ? 'Desde la apertura de Car One' : delta(k.n, hayPrev ? kp.n : 0, 'n')],
+    ['Reseñas', k.n, todo ? 'Todo el historial' : delta(k.n, hayPrev ? kp.n : 0, 'n')],
     ['Nota promedio', k.nota === null ? '—' : coma(k.nota), todo ? '' : delta(k.nota, hayPrev ? kp.nota : null, 'nota')],
     ['5 estrellas', k.n ? k.p5 + '%' : '—', k.n && hayPrev ? delta(k.p5, kp.p5, 'pp') : ''],
     ['1 y 2 estrellas', k.n ? k.pneg + '%' : '—', k.n && hayPrev ? delta(k.pneg, kp.pneg, 'ppinv') : ''],
