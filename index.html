@@ -56,6 +56,7 @@ main{padding-block:24px 40px}
 .head .per{color:var(--muted);font-size:13px;text-align:right;line-height:1.6}
 @media(max-width:700px){.head .per{text-align:left}}
 
+.aviso{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--panel);border-radius:6px;font-size:13px;color:var(--muted)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px}
 .ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
 .ph h2{font-size:14px}
@@ -184,6 +185,7 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
     <div class="per" id="per"></div>
   </div>
 
+  <p class="aviso" id="aviso" hidden></p>
   <section class="panel kpis" id="kpis" aria-label="Indicadores"></section>
 
   <div class="grid">
@@ -377,6 +379,10 @@ function render() {
   ];
   $('kpis').innerHTML = K.map(([l, v, d]) => '<div class="kpi"><div class="l">' + esc(l) + '</div><div class="v">' + esc(v) + '</div><div class="d">' + (d || '&nbsp;') + '</div></div>').join('');
 
+  const enVista = S.tienda === TODAS ? DATA.tiendas : DATA.tiendas.filter(t => t.nombre === S.tienda);
+  const faltan = enVista.filter(t => t.desde > a && t.inicioReal && t.desde > t.inicioReal);
+  $('aviso').hidden = !faltan.length;
+  $('aviso').textContent = faltan.map(t => t.nombre + ': hay reseñas cargadas desde ' + fmtD(t.desde) + '; las anteriores todavía no están en el panel.').join(' ');
   renderFD(L, k, kp, hayPrev);
   renderCols(cols);
   renderComp(a, b);

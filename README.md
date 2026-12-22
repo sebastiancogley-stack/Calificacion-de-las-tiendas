@@ -12,10 +12,18 @@ Las reseñas las lee Claude desde Google Maps con el navegador cuando se lo ped�
 (por ejemplo: «actualizá las reseñas de Tres Cruces de diciembre»):
 
 1. Abre la ficha de la tienda en Google Maps, pestaña Reseñas, orden «Más recientes».
-2. Corre `tools/scraper.js` en la página (carga hasta el límite de meses y devuelve un JSON compacto).
+2. Va bajando la lista y guarda cada reseña (`tools/scraper.js`); para historiales largos borra del DOM
+   las ya leídas para que la página no se haga lenta.
 3. Une el resultado en `data/resenas.json` con `tools/armar.py <tienda> <raw.json> <fecha_iso> [nota] [total]`.
-   Las reseñas que ya estaban conservan su fecha (es más precisa).
+   Dentro de cada tramo de Google («hace 2 años») las fechas se reparten según el orden de la lista.
 4. Sube los cambios al repo.
+
+## Estado del historial
+
+- Tres Cruces, Punta Carretas y Punta del Este: todas las reseñas.
+- Car One: reseñas desde dic-2023 (2.758 de 6.156). Google limita la velocidad de carga después de
+  unas miles de reseñas; las de nov-2021 a dic-2023 se completan en otra pasada
+  (lo ya leído está en `data/crudo/hist_co.json`).
 
 Google Maps muestra fechas relativas («hace 2 semanas»), así que las fechas son aproximadas:
 cuanto más seguido se actualiza, más precisas quedan.

@@ -78,6 +78,8 @@ D['resenas'] = sorted(prev.values(), key=lambda r: (r['f'], r['id']), reverse=Tr
 info = next((t for t in D['tiendas'] if t['nombre'] == tienda), None)
 if not info: info = {'nombre': tienda}; D['tiendas'].append(info)
 if tienda in MAPS: info['maps'] = MAPS[tienda]
+APERTURA = {'Car One': '2021-11-12'}  # para avisar si falta historial
+if tienda in APERTURA: info['inicioReal'] = APERTURA[tienda]
 if rating: info['rating'] = rating
 if total: info['total'] = total
 fs = [r['f'] for r in D['resenas'] if r['t'] == tienda]
