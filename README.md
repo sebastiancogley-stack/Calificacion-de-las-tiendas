@@ -8,10 +8,11 @@ Se abre con GitHub Pages (`index.html`), sin servidor ni claves.
 
 ## Botón «Actualizar» (reseñas nuevas al momento)
 
-El botón consulta Outscraper (servicio que lee las reseñas públicas de Google Maps) y trae las reseñas
-nuevas de las 4 tiendas con fecha y hora exactas. La primera vez pide la API Key de Outscraper
-(outscraper.com → Profile → API Key), que queda guardada solo en ese navegador.
-Las reseñas nuevas se guardan en el navegador y se suman a las del repo; las marcadas «Nueva» son las de la última actualización.
+El botón usa Apify (plan gratuito, sin tarjeta, USD 5 de crédito por mes) con el actor
+`compass/google-maps-reviews-scraper`, y trae las reseñas nuevas de las 4 tiendas con fecha y hora exactas.
+La primera vez pide el token personal de Apify (console.apify.com → Settings → API & Integrations),
+que queda guardado solo en ese navegador. Las reseñas nuevas se guardan en el navegador y se suman a las del repo;
+las marcadas «Nueva» son las de la última actualización.
 
 ## Cómo se cargó el historial
 

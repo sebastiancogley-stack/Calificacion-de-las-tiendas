@@ -171,16 +171,16 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
     <div class="acc">
       <div class="upd" id="upd">Cargando…</div>
       <button class="btn pri" id="actualizar" type="button">Actualizar</button>
-      <button class="btn ico" id="ajustes" type="button" aria-label="Configurar clave de Outscraper" title="Clave de Outscraper">⚙</button>
+      <button class="btn ico" id="ajustes" type="button" aria-label="Configurar token de Apify" title="Token de Apify">⚙</button>
     </div>
   </div>
 </header>
 <div class="estado" id="estado" hidden><div class="in" id="estadoIn"></div></div>
 <dialog id="dlg">
   <form method="dialog" id="dlgForm">
-    <h2>Clave de Outscraper</h2>
-    <p>Pegá la API Key de tu cuenta (outscraper.com → Profile → API Key). Queda guardada solo en este navegador.</p>
-    <input id="clave" type="password" autocomplete="off" placeholder="Pegá la clave acá" aria-label="Clave de Outscraper">
+    <h2>Token de Apify</h2>
+    <p>Pegá tu token personal de Apify (console.apify.com → Settings → API &amp; Integrations → Personal API token). Queda guardado solo en este navegador.</p>
+    <input id="clave" type="password" autocomplete="off" placeholder="apify_api_…" aria-label="Token de Apify">
     <div class="fila"><button class="btn" value="cancel" type="submit">Cancelar</button><button class="btn pri" value="ok" type="submit" id="guardarClave">Guardar</button></div>
   </form>
 </dialog>
@@ -577,22 +577,16 @@ $('fe').addEventListener('change', e => { S.fe = e.target.value; render(); });
 $('ft').innerHTML += TEMAS.map(x => '<option>' + esc(x.t) + '</option>').join('');
 $('ft').addEventListener('change', e => { S.ft = e.target.value; render(); });
 
-/* ---- reseñas nuevas (Outscraper) ---- */
-// Id de Google de cada ficha (Google Maps)
+/* ---- reseñas nuevas (Apify, plan gratuito) ---- */
 const FICHAS = {
-  'Tres Cruces': '0x959f81601c610ed9:0x8bd473979795e71a',
-  'Punta Carretas': '0x959f81e33396db79:0xe01a69fd87426168',
-  'Car One': '0x959f8940329b3691:0x52dd96f4fe2e0177',
-  'Punta del Este': '0x95751b0014375d77:0x36eae8f3f258c697',
+  'Tres Cruces': 'https://www.google.com/maps/place/Decathlon+Tres+Cruces/@-34.8945557,-56.1667283,17z/data=!4m6!3m5!1s0x959f81601c610ed9:0x8bd473979795e71a!8m2!3d-34.8945557!4d-56.1667283!16s%2Fg%2F11_0h9rk5w',
+  'Punta Carretas': 'https://www.google.com/maps/place/Decathlon+Punta+Carretas/@-34.9237902,-56.1594382,17z/data=!4m6!3m5!1s0x959f81e33396db79:0xe01a69fd87426168!8m2!3d-34.9237902!4d-56.1594382!16s%2Fg%2F11vdsbj_qz',
+  'Car One': 'https://www.google.com/maps/place/Decathlon+Car+One/@-34.8170673,-55.9807101,17z/data=!4m6!3m5!1s0x959f8940329b3691:0x52dd96f4fe2e0177!8m2!3d-34.8170673!4d-55.9807101!16s%2Fg%2F11r_mdlqmy',
+  'Punta del Este': 'https://www.google.com/maps/place/Decathlon+Car+One+Punta+Del+Este/@-34.9156029,-54.9242367,17z/data=!4m6!3m5!1s0x95751b0014375d77:0x36eae8f3f258c697!8m2!3d-34.9156029!4d-54.9242367!16s%2Fg%2F11zdddltq5',
 };
-// Si Outscraper no reconoce el id, busca por nombre
-const NOMBRE_FICHA = {
-  'Tres Cruces': 'Decathlon Tres Cruces, Montevideo, Uruguay',
-  'Punta Carretas': 'Decathlon Punta Carretas, Montevideo, Uruguay',
-  'Car One': 'Decathlon Car One, Ciudad de la Costa, Uruguay',
-  'Punta del Este': 'Decathlon Car One Punta del Este, Maldonado, Uruguay',
-};
-const LS = { clave: 'resenas-os-clave', extra: 'resenas-extra', ult: 'resenas-ult', nuevas: 'resenas-nuevas-ids' };
+const IDS_FICHA = { '0x8bd473979795e71a': 'Tres Cruces', '0xe01a69fd87426168': 'Punta Carretas', '0x52dd96f4fe2e0177': 'Car One', '0x36eae8f3f258c697': 'Punta del Este' };
+const ACTOR = 'compass~google-maps-reviews-scraper';
+const LS = { clave: 'resenas-apify-token', extra: 'resenas-extra', ult: 'resenas-ult', nuevas: 'resenas-nuevas-ids' };
 const leer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 let NUEVAS = new Set(leer(LS.nuevas, []));
@@ -604,81 +598,84 @@ function mezclar(extra) {
   const ids = new Set(DATA.resenas.map(r => r.id));
   const firma = r => r.t + '|' + norm(r.a) + '|' + norm(r.x).slice(0, 60);
   const firmas = new Set(DATA.resenas.map(firma));
-  let n = 0;
-  extra.forEach(r => { if (ids.has(r.id) || firmas.has(firma(r))) return; ids.add(r.id); firmas.add(firma(r)); DATA.resenas.push(preparar(Object.assign({}, r))); n++; });
-  return n;
+  const agregadas = [];
+  extra.forEach(r => { if (ids.has(r.id) || firmas.has(firma(r))) return; ids.add(r.id); firmas.add(firma(r)); const c = preparar(Object.assign({}, r)); DATA.resenas.push(c); agregadas.push(c); });
+  return agregadas;
 }
 
-function aRegistro(o, tienda) {
-  const ts = Number(o.review_timestamp) || 0;
-  const d = ts ? new Date(ts * 1000) : new Date();
-  const rid = String(o.review_id || '');
+function tiendaDe(it) {
+  const u = String(it.url || it.reviewUrl || '') + ' ' + String(it.placeUrl || '');
+  for (const id in IDS_FICHA) if (u.includes(id)) return IDS_FICHA[id];
+  const t = norm(it.title || '');
+  if (t.includes('punta del este')) return 'Punta del Este';
+  if (t.includes('tres cruces')) return 'Tres Cruces';
+  if (t.includes('punta carretas')) return 'Punta Carretas';
+  if (t.includes('car one')) return 'Car One';
+  return null;
+}
+
+function aRegistro(it, tienda) {
+  const d = it.publishedAtDate ? new Date(it.publishedAtDate) : new Date();
+  const rid = String(it.reviewId || '');
   return {
-    id: PREF(tienda) + (rid ? rid.slice(-24) : 'os' + ts + norm(o.author_title).slice(0, 8)),
-    t: tienda, a: String(o.author_title || 'Cliente'), e: Number(o.review_rating) || 0,
+    id: PREF(tienda) + (rid ? rid.slice(-24) : 'ap' + d.getTime()),
+    t: tienda, a: String(it.name || 'Cliente'), e: Number(it.stars) || 0,
     f: isoDe(d), h: pad(d.getHours()) + ':' + pad(d.getMinutes()), r: 'exacta',
-    x: String(o.review_text || ''), s: o.owner_answer ? 1 : 0,
+    x: String(it.text || it.textTranslated || ''), s: it.responseFromOwnerText ? 1 : 0,
   };
 }
 
-async function osPedir(url, clave) {
-  const r = await fetch(url, { headers: { 'X-API-KEY': clave } });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401) throw new Error('La clave de Outscraper no es válida');
-  if (r.status === 402) throw new Error('Se terminó el saldo gratis de Outscraper');
-  if (!r.ok && r.status !== 202) throw new Error(j.errorMessage || ('Outscraper respondió ' + r.status));
-  return j;
-}
-
-async function bajarTienda(tienda, clave) {
+async function bajarNuevas(token) {
   const ult = leer(LS.ult, {});
-  let desde;
-  if (ult[tienda]) desde = ult[tienda] - 2 * 86400;            // 2 días de margen
-  else { const fs = DATA.resenas.filter(r => r.t === tienda).map(r => r.f).sort(); const f = fs[fs.length - 1] || hoyIso(); const [y, m, d] = addD(f, -3).split('-').map(Number); desde = Math.floor(new Date(y, m - 1, d) / 1000); }
-  const pedir = async query => {
-    const q = new URLSearchParams({ query, reviewsLimit: '300', sort: 'newest', cutoff: String(desde), language: 'es', async: 'false', ignoreEmpty: 'false' });
-    let j = await osPedir('https://api.app.outscraper.com/maps/reviews-v3?' + q, clave);
-    for (let i = 0; i < 40 && (j.status === 'Pending' || (!j.data && j.results_location)); i++) {
-      await new Promise(r => setTimeout(r, 3000));
-      j = await osPedir(j.results_location || ('https://api.app.outscraper.com/requests/' + j.id), clave);
-    }
-    const out = [];
-    (j.data || []).forEach(x => Array.isArray(x) ? x.forEach(y => y && out.push(y)) : x && out.push(x));
-    return out.filter(l => l.name || l.reviews_data);
-  };
-  let lugares = await pedir(FICHAS[tienda]);
-  if (!lugares.length) lugares = await pedir(NOMBRE_FICHA[tienda]);
-  const regs = [];
-  lugares.forEach(l => (l.reviews_data || []).forEach(o => regs.push(aRegistro(o, tienda))));
-  const info = DATA.tiendas.find(t => t.nombre === tienda);
-  if (info && lugares[0]) { if (lugares[0].rating) info.rating = lugares[0].rating; if (lugares[0].reviews) info.total = lugares[0].reviews; }
-  return regs;
+  const desdes = Object.keys(FICHAS).map(t => {
+    if (ult[t]) return ult[t] * 1000 - 2 * 864e5;               // 2 días de margen
+    const fs = DATA.resenas.filter(r => r.t === t).map(r => r.f).sort(); const f = fs[fs.length - 1] || hoyIso();
+    const [y, m, d] = addD(f, -3).split('-').map(Number); return new Date(y, m - 1, d).getTime();
+  });
+  const desde = isoDe(new Date(Math.min(...desdes)));
+  const body = { startUrls: Object.values(FICHAS).map(url => ({ url })), maxReviews: 200, reviewsSort: 'newest', reviewsStartDate: desde, language: 'es', personalData: true };
+  const r = await fetch('https://api.apify.com/v2/acts/' + ACTOR + '/run-sync-get-dataset-items?timeout=280', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => null);
+  if (r.status === 401) throw new Error('El token de Apify no es válido');
+  if (r.status === 402 || r.status === 403) throw new Error('Apify rechazó el pedido: ' + ((j && j.error && j.error.message) || r.status));
+  if (!r.ok) throw new Error((j && j.error && j.error.message) || ('Apify respondió ' + r.status));
+  const items = Array.isArray(j) ? j : [];
+  const porTienda = {};
+  items.forEach(it => {
+    const t = tiendaDe(it); if (!t || !it.stars) return;
+    (porTienda[t] = porTienda[t] || []).push(aRegistro(it, t));
+    const info = DATA.tiendas.find(x => x.nombre === t);
+    if (info && it.totalScore) info.rating = it.totalScore;
+    if (info && it.reviewsCount) info.total = it.reviewsCount;
+  });
+  return porTienda;
 }
 
 function estado(html) { $('estado').hidden = !html; $('estadoIn').innerHTML = html || ''; }
 
 async function actualizar() {
-  const clave = leer(LS.clave, '');
-  if (!clave) { abrirAjustes(); return; }
+  const token = leer(LS.clave, '');
+  if (!token) { abrirAjustes(); return; }
   const btn = $('actualizar'); btn.disabled = true; btn.textContent = 'Buscando…';
-  const tiendas = Object.keys(FICHAS);
-  const res = {};
-  const pintar = () => estado('<b>Reseñas nuevas</b>' + tiendas.map(t => '<span>' + esc(t) + ': ' + (res[t] === undefined ? 'buscando…' : res[t] instanceof Error ? '<span class="err">' + esc(res[t].message) + '</span>' : '<span class="ok">' + res[t] + (res[t] === 1 ? ' nueva' : ' nuevas') + '</span>') + '</span>').join(''));
-  pintar();
-  const extra = leer(LS.extra, []), ult = leer(LS.ult, {}), ahora = Math.floor(Date.now() / 1000);
-  const nuevasIds = [];
-  await Promise.all(tiendas.map(async t => {
-    try {
-      const regs = await bajarTienda(t, clave);
-      const antes = DATA.resenas.length;
-      const n = mezclar(regs);
-      DATA.resenas.slice(antes).forEach(r => { extra.push(Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'temas' && k !== 'cols'))); nuevasIds.push(r.id); });
-      ult[t] = ahora; res[t] = n;
-    } catch (e) { res[t] = e; }
-    pintar();
-  }));
-  escribir(LS.extra, extra); escribir(LS.ult, ult);
-  if (nuevasIds.length) { NUEVAS = new Set(nuevasIds); escribir(LS.nuevas, nuevasIds); }
+  estado('<b>Buscando reseñas nuevas en Google Maps…</b><span>puede tardar hasta un minuto</span>');
+  try {
+    const porTienda = await bajarNuevas(token);
+    const extra = leer(LS.extra, []), ult = leer(LS.ult, {}), ahora = Math.floor(Date.now() / 1000);
+    const nuevasIds = [];
+    const partes = Object.keys(FICHAS).map(t => {
+      const ag = mezclar(porTienda[t] || []);
+      ag.forEach(r => { extra.push(Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'temas' && k !== 'cols'))); nuevasIds.push(r.id); });
+      ult[t] = ahora;
+      return '<span>' + esc(t) + ': <span class="ok">' + ag.length + (ag.length === 1 ? ' nueva' : ' nuevas') + '</span></span>';
+    });
+    escribir(LS.extra, extra); escribir(LS.ult, ult);
+    if (nuevasIds.length) { NUEVAS = new Set(nuevasIds); escribir(LS.nuevas, nuevasIds); }
+    estado('<b>Reseñas nuevas</b>' + partes.join(''));
+  } catch (e) {
+    estado('<b>No se pudo actualizar</b><span class="err">' + esc(e.message) + '</span>');
+  }
   btn.disabled = false; btn.textContent = 'Actualizar';
   cabecera(); render();
 }
