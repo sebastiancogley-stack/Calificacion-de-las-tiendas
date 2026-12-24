@@ -32,6 +32,23 @@ h1,h2,h3{margin:0;font-weight:600}
 .logo b{flex:none;color:#fff;background:#3643ba;font-weight:700;letter-spacing:.06em;font-size:13px;padding:5px 9px;border-radius:3px}
 .logo span{font-weight:600;font-size:15px}
 .upd{color:var(--muted);font-size:12.5px;text-align:right}
+.acc{display:flex;align-items:center;gap:12px}
+.btn{height:34px;border-radius:6px;padding:0 14px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--panel)}
+.btn.pri{background:#3643ba;border-color:#3643ba;color:#fff}
+.btn.pri:disabled{opacity:.6;cursor:progress}
+.btn.ico{width:34px;padding:0;display:grid;place-items:center;color:var(--muted)}
+.estado{background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+.estado .in{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding-block:9px}
+.estado b{font-weight:600}
+.estado .ok{color:var(--green)}.estado .err{color:var(--red)}
+.nueva{font-size:11px;font-weight:600;color:#fff;background:var(--green);border-radius:4px;padding:1px 6px}
+dialog{border:1px solid var(--line);border-radius:8px;padding:0;background:var(--panel);color:var(--ink);width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(15,17,23,.45)}
+dialog form{padding:20px}
+dialog h2{font-size:16px;margin-bottom:6px}
+dialog p{color:var(--muted);font-size:13px;margin:0 0 14px}
+dialog input{width:100%;height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;font-size:16px;background:var(--bg)}
+dialog .fila{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 @media(max-width:600px){.upd{display:none}}
 
 /* Filtros */
@@ -151,15 +168,30 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
 <header class="bar">
   <div class="in">
     <div class="logo"><b>DECATHLON</b><span>Reseñas de tiendas</span></div>
-    <div class="upd" id="upd">Cargando…</div>
+    <div class="acc">
+      <div class="upd" id="upd">Cargando…</div>
+      <button class="btn pri" id="actualizar" type="button">Actualizar</button>
+      <button class="btn ico" id="ajustes" type="button" aria-label="Configurar clave de Outscraper" title="Clave de Outscraper">⚙</button>
+    </div>
   </div>
 </header>
+<div class="estado" id="estado" hidden><div class="in" id="estadoIn"></div></div>
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h2>Clave de Outscraper</h2>
+    <p>Pegá la API Key de tu cuenta (outscraper.com → Profile → API Key). Queda guardada solo en este navegador.</p>
+    <input id="clave" type="password" autocomplete="off" placeholder="Pegá la clave acá" aria-label="Clave de Outscraper">
+    <div class="fila"><button class="btn" value="cancel" type="submit">Cancelar</button><button class="btn pri" value="ok" type="submit" id="guardarClave">Guardar</button></div>
+  </form>
+</dialog>
 
 <nav class="filters" aria-label="Filtros">
   <div class="in">
     <div class="tabs" id="stores" role="tablist" aria-label="Tienda"></div>
     <div class="range">
       <select id="preset" aria-label="Período">
+        <option value="hoy">Hoy</option>
+        <option value="ayer">Ayer</option>
         <option value="7">Últimos 7 días</option>
         <option value="30">Últimos 30 días</option>
         <option value="mes">Este mes</option>
@@ -286,7 +318,7 @@ const hoyIso = () => isoDe(new Date());
 const addD = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return isoDe(new Date(y, m - 1, d + n)); };
 const diasEntre = (a, b) => { const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number); return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 864e5) + 1; };
 const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
-const fechaTxt = r => r.p === 'año' ? '≈ ' + r.f.slice(0, 4) : (r.p === 'mes' ? '≈ ' + MES[+r.f.slice(5, 7) - 1] + ' ' + r.f.slice(0, 4) : fmtR(r.f));
+const fechaTxt = r => r.h ? fmtR(r.f) + ' ' + r.h : r.p === 'año' ? '≈ ' + r.f.slice(0, 4) : (r.p === 'mes' ? '≈ ' + MES[+r.f.slice(5, 7) - 1] + ' ' + r.f.slice(0, 4) : fmtR(r.f));
 
 let DATA = null, CONF = { alias: {}, excluir: [] };
 const S = { tienda: 'Tres Cruces', preset: '30', desde: '', hasta: '', col: '', q: '', fe: '', ft: '', lim: 25 };
@@ -322,6 +354,8 @@ function colaboradoresDe(r) {
 function rango() {
   const hoy = hoyIso(), p = S.preset, ini = hoy.slice(0, 8) + '01';
   if (p === 'custom') return [S.desde, S.hasta];
+  if (p === 'hoy') return [hoy, hoy];
+  if (p === 'ayer') { const y = addD(hoy, -1); return [y, y]; }
   if (p === 'mes') return [ini, hoy];
   if (p === 'mesant') { const fin = addD(ini, -1); return [fin.slice(0, 8) + '01', fin]; }
   if (p === 'anio') return [hoy.slice(0, 4) + '-01-01', hoy];
@@ -366,7 +400,7 @@ function render() {
     ? k.n + ' reseña' + (k.n > 1 ? 's' : '') + ' con nota promedio ' + coma(k.nota) + '. ' + (cols[0] ? cols[0].nombre + ' es la persona más nombrada, con ' + cols[0].n + ' reseña' + (cols[0].n > 1 ? 's' : '') + '.' : 'Ninguna reseña nombra a un colaborador.')
     : 'No hay reseñas en el período elegido.';
   const info = DATA.tiendas.find(t => t.nombre === S.tienda);
-  $('per').innerHTML = esc(fmtD(a) + ' – ' + fmtD(b)) + (todo ? '' : '<br>comparado con los ' + dias + ' días previos') +
+  $('per').innerHTML = esc(fmtD(a) + ' – ' + fmtD(b)) + (todo ? '' : '<br>comparado con ' + (dias === 1 ? 'el día previo' : 'los ' + dias + ' días previos')) +
     (info && info.rating ? '<br>' + coma(info.rating, 1) + ' ★ en Google · ' + info.total.toLocaleString('es-UY') + ' reseñas en total' : '');
 
   const K = [
@@ -412,7 +446,7 @@ function renderFD(L, k, kp, hayPrev) {
   usadas = new Set();
   TEMAS.forEach(({ t }) => {
     const np = pos.filter(r => r.temas.includes(t)).length, nn = neg.filter(r => r.temas.includes(t)).length;
-    if (np >= 2) F.push({ t, n: np, c: np + ' reseñas', q: citas(pos, r => r.temas.includes(t), 1) });
+    if (np >= (L.length < 15 ? 1 : 2)) F.push({ t, n: np, c: np + (np === 1 ? ' reseña' : ' reseñas'), q: citas(pos, r => r.temas.includes(t), 1) });
     if (nn >= 1) M.push({ t, n: nn, c: nn + ' reseña' + (nn > 1 ? 's' : ''), q: citas(neg, r => r.temas.includes(t), 2) });
   });
   F.sort((x, y) => y.n - x.n); M.sort((x, y) => y.n - x.n);
@@ -517,7 +551,7 @@ function renderList(L) {
   $('fcol').innerHTML = S.col ? '<button class="chip" id="clrcol">Colaborador: ' + esc(S.col.split('|')[0]) + ' ✕</button>' : '';
   $('lsub').textContent = R.length === L.length ? L.length + ' en el período' : R.length + ' de ' + L.length + ' en el período';
   $('list').innerHTML = R.slice(0, S.lim).map(r => '<article class="rv"><div class="av" aria-hidden="true">' + esc((r.a || '?').trim().charAt(0).toUpperCase()) + '</div><div>' +
-    '<div class="meta"><b>' + esc(r.a) + '</b><span class="st" aria-label="' + r.e + ' estrellas">' + stars(r.e) + '</span><span>' + fechaTxt(r) + (S.tienda === TODAS ? ' · ' + esc(r.t) : '') + '</span></div>' +
+    '<div class="meta"><b>' + esc(r.a) + '</b>' + (NUEVAS.has(r.id) ? '<span class="nueva">Nueva</span>' : '') + '<span class="st" aria-label="' + r.e + ' estrellas">' + stars(r.e) + '</span><span>' + fechaTxt(r) + (S.tienda === TODAS ? ' · ' + esc(r.t) : '') + '</span></div>' +
     (r.x.trim() ? '<p>' + esc(r.x) + '</p>' : '<p class="sub">Sin comentario</p>') +
     ((r.cols.length || r.temas.length || r.s) ? '<div class="tags">' + r.cols.map(c => '<span class="p">' + esc(c) + '</span>').join('') + r.temas.map(t => '<span>' + esc(t) + '</span>').join('') + (r.s ? '<span>Respondida</span>' : '') + '</div>' : '') + '</div></article>').join('') ||
     '<p class="empty">No hay reseñas con esos filtros.</p>';
@@ -543,16 +577,139 @@ $('fe').addEventListener('change', e => { S.fe = e.target.value; render(); });
 $('ft').innerHTML += TEMAS.map(x => '<option>' + esc(x.t) + '</option>').join('');
 $('ft').addEventListener('change', e => { S.ft = e.target.value; render(); });
 
+/* ---- reseñas nuevas (Outscraper) ---- */
+// Id de Google de cada ficha (Google Maps)
+const FICHAS = {
+  'Tres Cruces': '0x959f81601c610ed9:0x8bd473979795e71a',
+  'Punta Carretas': '0x959f81e33396db79:0xe01a69fd87426168',
+  'Car One': '0x959f8940329b3691:0x52dd96f4fe2e0177',
+  'Punta del Este': '0x95751b0014375d77:0x36eae8f3f258c697',
+};
+// Si Outscraper no reconoce el id, busca por nombre
+const NOMBRE_FICHA = {
+  'Tres Cruces': 'Decathlon Tres Cruces, Montevideo, Uruguay',
+  'Punta Carretas': 'Decathlon Punta Carretas, Montevideo, Uruguay',
+  'Car One': 'Decathlon Car One, Ciudad de la Costa, Uruguay',
+  'Punta del Este': 'Decathlon Car One Punta del Este, Maldonado, Uruguay',
+};
+const LS = { clave: 'resenas-os-clave', extra: 'resenas-extra', ult: 'resenas-ult', nuevas: 'resenas-nuevas-ids' };
+const leer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+let NUEVAS = new Set(leer(LS.nuevas, []));
+const PREF = t => t.slice(0, 2).toUpperCase() + '-';
+
+function preparar(r) { r.temas = temasDe(r.x); r.cols = colaboradoresDe(r); return r; }
+
+function mezclar(extra) {
+  const ids = new Set(DATA.resenas.map(r => r.id));
+  const firma = r => r.t + '|' + norm(r.a) + '|' + norm(r.x).slice(0, 60);
+  const firmas = new Set(DATA.resenas.map(firma));
+  let n = 0;
+  extra.forEach(r => { if (ids.has(r.id) || firmas.has(firma(r))) return; ids.add(r.id); firmas.add(firma(r)); DATA.resenas.push(preparar(Object.assign({}, r))); n++; });
+  return n;
+}
+
+function aRegistro(o, tienda) {
+  const ts = Number(o.review_timestamp) || 0;
+  const d = ts ? new Date(ts * 1000) : new Date();
+  const rid = String(o.review_id || '');
+  return {
+    id: PREF(tienda) + (rid ? rid.slice(-24) : 'os' + ts + norm(o.author_title).slice(0, 8)),
+    t: tienda, a: String(o.author_title || 'Cliente'), e: Number(o.review_rating) || 0,
+    f: isoDe(d), h: pad(d.getHours()) + ':' + pad(d.getMinutes()), r: 'exacta',
+    x: String(o.review_text || ''), s: o.owner_answer ? 1 : 0,
+  };
+}
+
+async function osPedir(url, clave) {
+  const r = await fetch(url, { headers: { 'X-API-KEY': clave } });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('La clave de Outscraper no es válida');
+  if (r.status === 402) throw new Error('Se terminó el saldo gratis de Outscraper');
+  if (!r.ok && r.status !== 202) throw new Error(j.errorMessage || ('Outscraper respondió ' + r.status));
+  return j;
+}
+
+async function bajarTienda(tienda, clave) {
+  const ult = leer(LS.ult, {});
+  let desde;
+  if (ult[tienda]) desde = ult[tienda] - 2 * 86400;            // 2 días de margen
+  else { const fs = DATA.resenas.filter(r => r.t === tienda).map(r => r.f).sort(); const f = fs[fs.length - 1] || hoyIso(); const [y, m, d] = addD(f, -3).split('-').map(Number); desde = Math.floor(new Date(y, m - 1, d) / 1000); }
+  const pedir = async query => {
+    const q = new URLSearchParams({ query, reviewsLimit: '300', sort: 'newest', cutoff: String(desde), language: 'es', async: 'false', ignoreEmpty: 'false' });
+    let j = await osPedir('https://api.app.outscraper.com/maps/reviews-v3?' + q, clave);
+    for (let i = 0; i < 40 && (j.status === 'Pending' || (!j.data && j.results_location)); i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      j = await osPedir(j.results_location || ('https://api.app.outscraper.com/requests/' + j.id), clave);
+    }
+    const out = [];
+    (j.data || []).forEach(x => Array.isArray(x) ? x.forEach(y => y && out.push(y)) : x && out.push(x));
+    return out.filter(l => l.name || l.reviews_data);
+  };
+  let lugares = await pedir(FICHAS[tienda]);
+  if (!lugares.length) lugares = await pedir(NOMBRE_FICHA[tienda]);
+  const regs = [];
+  lugares.forEach(l => (l.reviews_data || []).forEach(o => regs.push(aRegistro(o, tienda))));
+  const info = DATA.tiendas.find(t => t.nombre === tienda);
+  if (info && lugares[0]) { if (lugares[0].rating) info.rating = lugares[0].rating; if (lugares[0].reviews) info.total = lugares[0].reviews; }
+  return regs;
+}
+
+function estado(html) { $('estado').hidden = !html; $('estadoIn').innerHTML = html || ''; }
+
+async function actualizar() {
+  const clave = leer(LS.clave, '');
+  if (!clave) { abrirAjustes(); return; }
+  const btn = $('actualizar'); btn.disabled = true; btn.textContent = 'Buscando…';
+  const tiendas = Object.keys(FICHAS);
+  const res = {};
+  const pintar = () => estado('<b>Reseñas nuevas</b>' + tiendas.map(t => '<span>' + esc(t) + ': ' + (res[t] === undefined ? 'buscando…' : res[t] instanceof Error ? '<span class="err">' + esc(res[t].message) + '</span>' : '<span class="ok">' + res[t] + (res[t] === 1 ? ' nueva' : ' nuevas') + '</span>') + '</span>').join(''));
+  pintar();
+  const extra = leer(LS.extra, []), ult = leer(LS.ult, {}), ahora = Math.floor(Date.now() / 1000);
+  const nuevasIds = [];
+  await Promise.all(tiendas.map(async t => {
+    try {
+      const regs = await bajarTienda(t, clave);
+      const antes = DATA.resenas.length;
+      const n = mezclar(regs);
+      DATA.resenas.slice(antes).forEach(r => { extra.push(Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'temas' && k !== 'cols'))); nuevasIds.push(r.id); });
+      ult[t] = ahora; res[t] = n;
+    } catch (e) { res[t] = e; }
+    pintar();
+  }));
+  escribir(LS.extra, extra); escribir(LS.ult, ult);
+  if (nuevasIds.length) { NUEVAS = new Set(nuevasIds); escribir(LS.nuevas, nuevasIds); }
+  btn.disabled = false; btn.textContent = 'Actualizar';
+  cabecera(); render();
+}
+
+function abrirAjustes() { $('clave').value = leer(LS.clave, ''); $('dlg').showModal(); }
+$('ajustes').addEventListener('click', abrirAjustes);
+$('actualizar').addEventListener('click', actualizar);
+$('dlg').addEventListener('close', () => {
+  if ($('dlg').returnValue !== 'ok') return;
+  const v = $('clave').value.trim();
+  if (v) { escribir(LS.clave, v); actualizar(); }
+});
+
+function cabecera() {
+  const ult = Object.values(leer(LS.ult, {}));
+  const cuando = ult.length ? new Date(Math.max(...ult) * 1000) : new Date(DATA.actualizado);
+  const hoy = isoDe(cuando) === hoyIso();
+  $('upd').textContent = 'Actualizado ' + (hoy ? 'hoy ' + pad(cuando.getHours()) + ':' + pad(cuando.getMinutes()) : cuando.toLocaleDateString('es-UY', { day: 'numeric', month: 'short' })) + ' · ' + DATA.resenas.length.toLocaleString('es-UY') + ' reseñas';
+}
+
 /* ---- carga ---- */
 Promise.all([
   fetch('data/resenas.json', { cache: 'no-cache' }).then(r => r.json()),
   fetch('data/colaboradores.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
 ]).then(([d, c]) => {
   CONF = Object.assign({ alias: {}, excluir: [] }, c);
-  d.resenas.forEach(r => { r.temas = temasDe(r.x); r.cols = colaboradoresDe(r); });
+  d.resenas.forEach(preparar);
   DATA = d;
+  mezclar(leer(LS.extra, []));
   if (S.tienda !== TODAS && !DATA.tiendas.some(t => t.nombre === S.tienda)) S.tienda = 'Tres Cruces';
-  $('upd').textContent = 'Actualizado ' + new Date(DATA.actualizado).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + DATA.resenas.length.toLocaleString('es-UY') + ' reseñas';
+  cabecera();
   $('foot').textContent = DATA.tiendas.map(t => t.nombre + (t.rating ? ': ' + coma(t.rating, 1) + ' ★ en Google (' + t.total.toLocaleString('es-UY') + ' reseñas)' : '') + ', datos cargados desde ' + fmtD(t.desde)).join(' · ');
   render();
 }).catch(err => { $('titulo').textContent = 'No se pudieron cargar las reseñas'; $('resumen').textContent = String(err); });

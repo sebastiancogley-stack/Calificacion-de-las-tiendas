@@ -6,7 +6,14 @@ los puntos a mejorar y cuántas reseñas nombran a cada colaborador.
 
 Se abre con GitHub Pages (`index.html`), sin servidor ni claves.
 
-## Cómo se actualizan los datos
+## Botón «Actualizar» (reseñas nuevas al momento)
+
+El botón consulta Outscraper (servicio que lee las reseñas públicas de Google Maps) y trae las reseñas
+nuevas de las 4 tiendas con fecha y hora exactas. La primera vez pide la API Key de Outscraper
+(outscraper.com → Profile → API Key), que queda guardada solo en ese navegador.
+Las reseñas nuevas se guardan en el navegador y se suman a las del repo; las marcadas «Nueva» son las de la última actualización.
+
+## Cómo se cargó el historial
 
 Las reseñas las lee Claude desde Google Maps con el navegador cuando se lo pedís
 (por ejemplo: «actualizá las reseñas de Tres Cruces de diciembre»):
