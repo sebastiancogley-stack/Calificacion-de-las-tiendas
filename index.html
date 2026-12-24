@@ -73,6 +73,22 @@ main{padding-block:24px 40px}
 .head .per{color:var(--muted);font-size:13px;text-align:right;line-height:1.6}
 @media(max-width:700px){.head .per{text-align:left}}
 
+.sen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:0}
+.sen .izq{border-right:1px solid var(--line)}
+@media(max-width:900px){.sen{grid-template-columns:minmax(0,1fr)}.sen .izq{border-right:0;border-bottom:1px solid var(--line)}}
+.nivel{display:flex;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.nivel div{flex:1}
+.nivel b{display:block;font-size:24px;font-weight:600;line-height:1.2}
+.nivel span{font-size:12.5px;color:var(--muted)}
+.motivos{list-style:none;margin:0;padding:6px 0}
+.motivos li{display:flex;justify-content:space-between;gap:10px;padding:7px 18px;font-size:13px}
+.motivos button{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.motivos button:hover{color:var(--blue)}
+.motivos em{font-style:normal;color:var(--muted)}
+.alta{color:var(--red)}.media{color:var(--amber)}
+.flag{display:block;margin-top:6px;font-size:12px;color:var(--red)}
+.flag.m{color:#b7791f}
+.nota-sen{padding:12px 18px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line)}
 .aviso{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--panel);border-radius:6px;font-size:13px;color:var(--muted)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px}
 .ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
@@ -261,11 +277,24 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
     </div>
   </div>
 
+  <section class="panel" style="margin-top:16px" id="senales">
+    <div class="ph"><h2>Señales a revisar</h2><span>Reseñas con patrones poco habituales en el período</span></div>
+    <div class="sen">
+      <div class="izq">
+        <div class="nivel" id="senNivel"></div>
+        <ul class="motivos" id="senMotivos"></ul>
+      </div>
+      <div><div class="tw"><table id="senCols"></table></div></div>
+    </div>
+    <p class="nota-sen">Una señal no prueba que una reseña sea falsa: muchas reseñas reales son cortas o se repiten porque el equipo las pide en caja. Sirve para saber cuáles mirar con más atención. Google también filtra por su cuenta las reseñas que detecta como falsas.</p>
+  </section>
+
   <section class="panel" style="margin-top:16px" id="lista">
     <div class="ph"><h2>Reseñas</h2><span id="lsub"></span></div>
     <div class="tools">
       <input id="q" type="search" placeholder="Buscar texto o cliente" aria-label="Buscar">
       <select id="fe" aria-label="Estrellas"><option value="">Todas las estrellas</option><option value="5">5 estrellas</option><option value="4">4 estrellas</option><option value="3">3 estrellas</option><option value="12">1 y 2 estrellas</option></select>
+      <select id="fs" aria-label="Señales"><option value="">Con o sin señales</option><option value="todas">Con señales a revisar</option><option value="alta">Solo señales fuertes</option></select>
       <select id="ft" aria-label="Tema"><option value="">Todos los temas</option></select>
       <span id="fcol"></span>
     </div>
@@ -321,7 +350,7 @@ const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 const fechaTxt = r => r.h ? fmtR(r.f) + ' ' + r.h : r.p === 'año' ? '≈ ' + r.f.slice(0, 4) : (r.p === 'mes' ? '≈ ' + MES[+r.f.slice(5, 7) - 1] + ' ' + r.f.slice(0, 4) : fmtR(r.f));
 
 let DATA = null, CONF = { alias: {}, excluir: [] };
-const S = { tienda: 'Tres Cruces', preset: '30', desde: '', hasta: '', col: '', q: '', fe: '', ft: '', lim: 25 };
+const S = { fs: '', motivo: '', tienda: 'Tres Cruces', preset: '30', desde: '', hasta: '', col: '', q: '', fe: '', ft: '', lim: 25 };
 try { const g = JSON.parse(localStorage.getItem('resenas-dk') || '{}'); if (g.tienda) S.tienda = g.tienda; if (g.preset && g.preset !== 'custom') S.preset = g.preset; } catch (e) {}
 const guardar = () => { try { localStorage.setItem('resenas-dk', JSON.stringify({ tienda: S.tienda, preset: S.preset })); } catch (e) {} };
 
@@ -423,7 +452,75 @@ function render() {
   renderTemas(L);
   renderStars(L);
   renderChart(L, a, b, dias);
+  renderSenales(L);
   renderList(L);
+}
+
+/* ---- señales de reseñas poco habituales ---- */
+const PALABRAS_VACIAS = new Set('de la el los las y en a muy por con me un una que lo mi su se del al es fue nos le para todo todos gracias'.split(' '));
+const palabras = x => norm(x).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').filter(Boolean);
+const MOTIVOS = {
+  repetido: 'Texto casi igual al de otras reseñas',
+  pico: 'Muchas reseñas al mismo colaborador el mismo día',
+  autor: 'El autor se llama igual que el colaborador que nombra',
+  doble: 'El mismo autor dejó más de una reseña en la tienda',
+  nueva: 'Cuenta de Google con una sola reseña',
+  rara: 'Texto con caracteres sin sentido',
+  solonombre: 'Solo el nombre de un colaborador, sin más detalle',
+};
+function calcularSenales() {
+  const R = DATA.resenas;
+  R.forEach(r => { r.flags = []; r.riesgo = 0; r.w = palabras(r.x); r.ws = new Set(r.w.filter(w => !PALABRAS_VACIAS.has(w))); });
+  const add = (r, k, txt, pts) => { if (r.flags.some(f => f.k === k)) return; r.flags.push({ k, txt }); r.riesgo += pts; };
+  const dia = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const porTienda = {};
+  R.forEach(r => (porTienda[r.t] = porTienda[r.t] || []).push(r));
+  Object.values(porTienda).forEach(L => {
+    const C = L.filter(r => r.w.length >= 3 && r.ws.size >= 2).sort((a, b) => a.f.localeCompare(b.f));
+    // 1) textos casi iguales dentro de 30 días
+    for (let i = 0; i < C.length; i++) {
+      const a = C[i], da = dia(a.f); a._sim = a._sim || [];
+      for (let j = i + 1; j < C.length && dia(C[j].f) - da <= 30; j++) {
+        const b = C[j]; if (norm(a.a) === norm(b.a)) continue;
+        let inter = 0; a.ws.forEach(w => { if (b.ws.has(w)) inter++; });
+        const jac = inter / (a.ws.size + b.ws.size - inter);
+        if (jac >= 0.8) { a._sim.push(b); (b._sim = b._sim || []).push(a); }
+      }
+    }
+    C.forEach(r => { const n = (r._sim || []).length; if (n >= 2 || (n >= 1 && r.w.length >= 6)) add(r, 'repetido', 'Texto casi igual al de ' + n + ' reseña' + (n > 1 ? 's' : '') + ' más del mismo mes', n >= 3 ? 40 : 30); delete r._sim; });
+    // 2) picos: el mismo colaborador nombrado 5+ veces el mismo día (fechas precisas)
+    const cnt = {};
+    L.forEach(r => { if (r.p) return; r.cols.forEach(c => { const k = c + '|' + r.f; (cnt[k] = cnt[k] || []).push(r); }); });
+    Object.entries(cnt).forEach(([k, rs]) => { if (rs.length >= 5) rs.forEach(r => add(r, 'pico', rs.length + ' reseñas nombran a ' + k.split('|')[0] + ' ese mismo día', 20)); });
+    // 3) mismo autor más de una vez
+    const aut = {};
+    L.forEach(r => { const k = norm(r.a).trim(); if (k.split(' ').length >= 2) (aut[k] = aut[k] || []).push(r); });
+    Object.values(aut).forEach(rs => { if (rs.length > 1) rs.forEach(r => add(r, 'doble', 'El mismo autor tiene ' + rs.length + ' reseñas en esta tienda', 20)); });
+  });
+  R.forEach(r => {
+    const nombre = norm(String(r.a).split(/\s+/)[0]);
+    const c = r.cols.find(c => norm(c) === nombre);
+    if (c) add(r, 'autor', 'El autor se llama ' + r.a.split(/\s+/)[0] + ', igual que el colaborador que nombra', 30);
+    if (r.rn === 1) add(r, 'nueva', 'Cuenta de Google con una sola reseña', 20);
+    if (/\b(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,}\b/i.test(r.x) && !/\d+(hs|h|km|kg|cm|mm|gb|x)\b/i.test(r.x)) add(r, 'rara', 'Tiene un texto sin sentido (' + (r.x.match(/\b(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,}\b/i) || [''])[0] + ')', 20);
+    if (r.cols.length && r.e === 5 && r.w.length <= 2) add(r, 'solonombre', 'Solo dice el nombre del colaborador', 10);
+    delete r.w; delete r.ws;
+  });
+}
+
+function renderSenales(L) {
+  const alta = L.filter(r => r.riesgo >= 50), media = L.filter(r => r.riesgo >= 25 && r.riesgo < 50);
+  $('senNivel').innerHTML = '<div><b class="alta">' + alta.length + '</b><span>señales fuertes</span></div><div><b class="media">' + media.length + '</b><span>señales leves</span></div><div><b>' + (L.length ? pct(alta.length + media.length, L.length) : 0) + '%</b><span>del total del período</span></div>';
+  const cuenta = {};
+  L.forEach(r => { if (r.riesgo >= 25) r.flags.forEach(f => cuenta[f.k] = (cuenta[f.k] || 0) + 1); });
+  const ks = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]);
+  $('senMotivos').innerHTML = ks.length ? ks.map(k => '<li><button data-mot="' + k + '"' + (S.motivo === k ? ' style="color:var(--blue);font-weight:600"' : '') + '>' + esc(MOTIVOS[k]) + '</button><em>' + cuenta[k] + '</em></li>').join('') : '<li><span class="sub">No hay reseñas con señales en este período.</span></li>';
+  const m = {};
+  L.forEach(r => r.cols.forEach(c => { const k = c + '|' + r.t; m[k] = m[k] || { c, t: r.t, n: 0, s: 0 }; m[k].n++; if (r.riesgo >= 25) m[k].s++; }));
+  const filas = Object.values(m).filter(x => x.s).sort((a, b) => b.s - a.s || b.s / b.n - a.s / a.n).slice(0, 10);
+  $('senCols').innerHTML = filas.length ? '<thead><tr><th>Colaborador</th><th class="r">Reseñas</th><th class="r">Con señales</th><th class="r">%</th></tr></thead><tbody>' +
+    filas.map(x => '<tr><td><b>' + esc(x.c) + '</b>' + (S.tienda === TODAS ? '<div class="sub">' + esc(x.t) + '</div>' : '') + '</td><td class="r">' + x.n + '</td><td class="r">' + x.s + '</td><td class="r ' + (x.s / x.n >= 0.5 ? 'alta' : '') + '">' + pct(x.s, x.n) + '%</td></tr>').join('') + '</tbody>'
+    : '<tr><td class="empty">Ningún colaborador tiene reseñas con señales en el período.</td></tr>';
 }
 
 function renderTabs() {
@@ -545,14 +642,17 @@ function renderList(L) {
   let R = L.slice();
   if (S.col) { const [c, t] = S.col.split('|'); R = R.filter(r => r.t === t && r.cols.includes(c)); }
   if (S.fe) R = R.filter(r => S.fe === '12' ? r.e <= 2 : r.e === Number(S.fe));
+  if (S.fs) R = R.filter(r => S.fs === 'alta' ? r.riesgo >= 50 : r.riesgo >= 25);
+  if (S.motivo) R = R.filter(r => r.flags.some(f => f.k === S.motivo));
   if (S.ft) R = R.filter(r => r.temas.includes(S.ft));
   if (S.q) { const q = norm(S.q); R = R.filter(r => norm(r.x + ' ' + r.a).includes(q)); }
   R.sort((x, y) => y.f.localeCompare(x.f));
-  $('fcol').innerHTML = S.col ? '<button class="chip" id="clrcol">Colaborador: ' + esc(S.col.split('|')[0]) + ' ✕</button>' : '';
+  $('fcol').innerHTML = (S.col ? '<button class="chip" id="clrcol">Colaborador: ' + esc(S.col.split('|')[0]) + ' ✕</button> ' : '') + (S.motivo ? '<button class="chip" data-mot="' + S.motivo + '">' + esc(MOTIVOS[S.motivo]) + ' ✕</button>' : '');
   $('lsub').textContent = R.length === L.length ? L.length + ' en el período' : R.length + ' de ' + L.length + ' en el período';
   $('list').innerHTML = R.slice(0, S.lim).map(r => '<article class="rv"><div class="av" aria-hidden="true">' + esc((r.a || '?').trim().charAt(0).toUpperCase()) + '</div><div>' +
     '<div class="meta"><b>' + esc(r.a) + '</b>' + (NUEVAS.has(r.id) ? '<span class="nueva">Nueva</span>' : '') + '<span class="st" aria-label="' + r.e + ' estrellas">' + stars(r.e) + '</span><span>' + fechaTxt(r) + (S.tienda === TODAS ? ' · ' + esc(r.t) : '') + '</span></div>' +
     (r.x.trim() ? '<p>' + esc(r.x) + '</p>' : '<p class="sub">Sin comentario</p>') +
+    (r.riesgo >= 25 ? r.flags.map(f => '<span class="flag' + (r.riesgo >= 50 ? '' : ' m') + '">⚑ ' + esc(f.txt) + '</span>').join('') : '') +
     ((r.cols.length || r.temas.length || r.s) ? '<div class="tags">' + r.cols.map(c => '<span class="p">' + esc(c) + '</span>').join('') + r.temas.map(t => '<span>' + esc(t) + '</span>').join('') + (r.s ? '<span>Respondida</span>' : '') + '</div>' : '') + '</div></article>').join('') ||
     '<p class="empty">No hay reseñas con esos filtros.</p>';
   $('more').hidden = R.length <= S.lim;
@@ -564,6 +664,7 @@ document.addEventListener('click', e => {
   if (t) { S.tienda = t.dataset.t; S.col = ''; S.lim = 25; guardar(); render(); }
   else if (c) { S.col = S.col === c.dataset.c ? '' : c.dataset.c; S.lim = 25; render(); if (S.col) $('lista').scrollIntoView({ behavior: 'smooth' }); }
   else if (ft) { S.ft = ft.dataset.ft; $('ft').value = S.ft; render(); $('lista').scrollIntoView({ behavior: 'smooth' }); }
+  else if (e.target.closest('[data-mot]')) { const k = e.target.closest('[data-mot]').dataset.mot; S.motivo = S.motivo === k ? '' : k; S.lim = 25; render(); if (S.motivo) $('lista').scrollIntoView({ behavior: 'smooth' }); }
   else if (e.target.id === 'clrcol') { S.col = ''; render(); }
   else if (e.target.id === 'more') { S.lim += 25; render(); }
 });
@@ -574,6 +675,7 @@ $('preset').addEventListener('change', e => { S.preset = e.target.value; S.lim =
 }));
 $('q').addEventListener('input', e => { S.q = e.target.value; S.lim = 25; render(); });
 $('fe').addEventListener('change', e => { S.fe = e.target.value; render(); });
+$('fs').addEventListener('change', e => { S.fs = e.target.value; S.lim = 25; render(); });
 $('ft').innerHTML += TEMAS.map(x => '<option>' + esc(x.t) + '</option>').join('');
 $('ft').addEventListener('change', e => { S.ft = e.target.value; render(); });
 
@@ -622,6 +724,7 @@ function aRegistro(it, tienda) {
     t: tienda, a: String(it.name || 'Cliente'), e: Number(it.stars) || 0,
     f: isoDe(d), h: pad(d.getHours()) + ':' + pad(d.getMinutes()), r: 'exacta',
     x: String(it.text || it.textTranslated || ''), s: it.responseFromOwnerText ? 1 : 0,
+    rn: Number(it.reviewerNumberOfReviews) || undefined, lg: it.isLocalGuide ? 1 : undefined,
   };
 }
 
@@ -677,7 +780,7 @@ async function actualizar() {
     estado('<b>No se pudo actualizar</b><span class="err">' + esc(e.message) + '</span>');
   }
   btn.disabled = false; btn.textContent = 'Actualizar';
-  cabecera(); render();
+  calcularSenales(); cabecera(); render();
 }
 
 function abrirAjustes() { $('clave').value = leer(LS.clave, ''); $('dlg').showModal(); }
@@ -705,6 +808,7 @@ Promise.all([
   d.resenas.forEach(preparar);
   DATA = d;
   mezclar(leer(LS.extra, []));
+  calcularSenales();
   if (S.tienda !== TODAS && !DATA.tiendas.some(t => t.nombre === S.tienda)) S.tienda = 'Tres Cruces';
   cabecera();
   $('foot').textContent = DATA.tiendas.map(t => t.nombre + (t.rating ? ': ' + coma(t.rating, 1) + ' ★ en Google (' + t.total.toLocaleString('es-UY') + ' reseñas)' : '') + ', datos cargados desde ' + fmtD(t.desde)).join(' · ');

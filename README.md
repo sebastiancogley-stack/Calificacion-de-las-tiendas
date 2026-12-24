@@ -43,3 +43,15 @@ cuanto más seguido se actualiza, más precisas quedan.
 - `data/colaboradores.json` — alias de nombres (Braian/Brayan → Brian, Joaco → Joaquín…) y palabras a excluir.
   Si alguien aparece mal escrito o un nombre no es un colaborador, se corrige acá.
 - `tools/` — scraper y script para unir datos.
+
+## Señales a revisar
+
+Panel que marca reseñas con patrones poco habituales (no prueba que sean falsas):
+- texto casi igual a otras reseñas del mismo mes (distintos autores)
+- 5 o más reseñas que nombran al mismo colaborador el mismo día
+- el autor se llama igual que el colaborador que nombra
+- el mismo autor con más de una reseña en la tienda
+- cuenta de Google con una sola reseña (solo en reseñas traídas con Actualizar)
+- texto sin sentido o que es solo el nombre del colaborador
+
+Cada señal suma puntos: 25+ es leve, 50+ es fuerte. Se puede filtrar la lista por señal.
