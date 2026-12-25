@@ -46,12 +46,11 @@ cuanto más seguido se actualiza, más precisas quedan.
 
 ## Señales a revisar
 
-Panel que marca reseñas con patrones poco habituales (no prueba que sean falsas):
-- texto casi igual a otras reseñas del mismo mes (distintos autores)
-- 5 o más reseñas que nombran al mismo colaborador el mismo día
-- el autor se llama igual que el colaborador que nombra
-- el mismo autor con más de una reseña en la tienda
-- cuenta de Google con una sola reseña (solo en reseñas traídas con Actualizar)
-- texto sin sentido o que es solo el nombre del colaborador
+Analiza las cuentas que dejan reseñas (no si nombran a un colaborador):
+- la misma cuenta reseñó varias tiendas el mismo día (fuerte) o en fechas cercanas (leve)
+- la misma cuenta dejó el mismo texto en varias tiendas
+- cuentas con nombre casi igual (una letra de diferencia) que reseñaron en la misma semana
+- dos cuentas con el mismo nombre en la misma tienda en la misma semana
+- cuenta con una sola reseña (solo en reseñas traídas con Actualizar)
 
-Cada señal suma puntos: 25+ es leve, 50+ es fuerte. Se puede filtrar la lista por señal.
+Google no expone el correo: se compara el nombre y, en reseñas nuevas, el ID de perfil (reviewerId).

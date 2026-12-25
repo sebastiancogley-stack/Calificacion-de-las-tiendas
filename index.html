@@ -278,7 +278,7 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
   </div>
 
   <section class="panel" style="margin-top:16px" id="senales">
-    <div class="ph"><h2>Señales a revisar</h2><span>Reseñas con patrones poco habituales en el período</span></div>
+    <div class="ph"><h2>Señales a revisar</h2><span>Cuentas con comportamiento poco habitual en el período</span></div>
     <div class="sen">
       <div class="izq">
         <div class="nivel" id="senNivel"></div>
@@ -286,7 +286,7 @@ footer{color:var(--muted);font-size:12px;padding-bottom:32px;line-height:1.6}
       </div>
       <div><div class="tw"><table id="senCols"></table></div></div>
     </div>
-    <p class="nota-sen">Una señal no prueba que una reseña sea falsa: muchas reseñas reales son cortas o se repiten porque el equipo las pide en caja. Sirve para saber cuáles mirar con más atención. Google también filtra por su cuenta las reseñas que detecta como falsas.</p>
+    <p class="nota-sen">Se analizan las cuentas que dejan las reseñas, no lo que dicen. Google no muestra el correo de cada cuenta: se compara el nombre y, en las reseñas traídas con Actualizar, el ID del perfil. Las fechas de reseñas viejas son aproximadas, así que "al mismo tiempo" solo es exacto en las recientes. Una señal no prueba que sea falsa: conviene abrir el perfil en Google y mirarlo.</p>
   </section>
 
   <section class="panel" style="margin-top:16px" id="lista">
@@ -457,54 +457,62 @@ function render() {
 }
 
 /* ---- señales de reseñas poco habituales ---- */
-const PALABRAS_VACIAS = new Set('de la el los las y en a muy por con me un una que lo mi su se del al es fue nos le para todo todos gracias'.split(' '));
-const palabras = x => norm(x).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').filter(Boolean);
 const MOTIVOS = {
-  repetido: 'Texto casi igual al de otras reseñas',
-  pico: 'Muchas reseñas al mismo colaborador el mismo día',
-  autor: 'El autor se llama igual que el colaborador que nombra',
-  doble: 'El mismo autor dejó más de una reseña en la tienda',
+  multi: 'La misma cuenta reseñó varias tiendas casi al mismo tiempo',
+  copia: 'La misma cuenta dejó el mismo texto en varias tiendas',
+  parecido: 'Cuenta con nombre casi igual a otra que reseñó en esos días',
+  doble: 'Dos cuentas con el mismo nombre en la misma tienda, en la misma semana',
   nueva: 'Cuenta de Google con una sola reseña',
   rara: 'Texto con caracteres sin sentido',
-  solonombre: 'Solo el nombre de un colaborador, sin más detalle',
 };
+const soloLetras = s => norm(s).replace(/[^a-z]/g, '');
+const palabrasDe = s => norm(s).replace(/[^a-z0-9ñ]+/g, ' ').trim();
+function casiIgual(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return a === b;
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+}
 function calcularSenales() {
   const R = DATA.resenas;
-  R.forEach(r => { r.flags = []; r.riesgo = 0; r.w = palabras(r.x); r.ws = new Set(r.w.filter(w => !PALABRAS_VACIAS.has(w))); });
-  const add = (r, k, txt, pts) => { if (r.flags.some(f => f.k === k)) return; r.flags.push({ k, txt }); r.riesgo += pts; };
   const dia = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
-  const porTienda = {};
-  R.forEach(r => (porTienda[r.t] = porTienda[r.t] || []).push(r));
-  Object.values(porTienda).forEach(L => {
-    const C = L.filter(r => r.w.length >= 3 && r.ws.size >= 2).sort((a, b) => a.f.localeCompare(b.f));
-    // 1) textos casi iguales dentro de 30 días
-    for (let i = 0; i < C.length; i++) {
-      const a = C[i], da = dia(a.f); a._sim = a._sim || [];
-      for (let j = i + 1; j < C.length && dia(C[j].f) - da <= 30; j++) {
-        const b = C[j]; if (norm(a.a) === norm(b.a)) continue;
-        let inter = 0; a.ws.forEach(w => { if (b.ws.has(w)) inter++; });
-        const jac = inter / (a.ws.size + b.ws.size - inter);
-        if (jac >= 0.8) { a._sim.push(b); (b._sim = b._sim || []).push(a); }
-      }
-    }
-    C.forEach(r => { const n = (r._sim || []).length; if (n >= 2 || (n >= 1 && r.w.length >= 6)) add(r, 'repetido', 'Texto casi igual al de ' + n + ' reseña' + (n > 1 ? 's' : '') + ' más del mismo mes', n >= 3 ? 40 : 30); delete r._sim; });
-    // 2) picos: el mismo colaborador nombrado 5+ veces el mismo día (fechas precisas)
-    const cnt = {};
-    L.forEach(r => { if (r.p) return; r.cols.forEach(c => { const k = c + '|' + r.f; (cnt[k] = cnt[k] || []).push(r); }); });
-    Object.entries(cnt).forEach(([k, rs]) => { if (rs.length >= 5) rs.forEach(r => add(r, 'pico', rs.length + ' reseñas nombran a ' + k.split('|')[0] + ' ese mismo día', 20)); });
-    // 3) mismo autor más de una vez
-    const aut = {};
-    L.forEach(r => { const k = norm(r.a).trim(); if (k.split(' ').length >= 2) (aut[k] = aut[k] || []).push(r); });
-    Object.values(aut).forEach(rs => { if (rs.length > 1) rs.forEach(r => add(r, 'doble', 'El mismo autor tiene ' + rs.length + ' reseñas en esta tienda', 20)); });
-  });
+  const fmt = iso => iso.split('-').reverse().join('/');
+  R.forEach(r => { r.flags = []; r.riesgo = 0; });
+  const add = (r, k, txt, pts) => { if (r.flags.some(f => f.k === k)) return; r.flags.push({ k, txt }); r.riesgo += pts; };
+  // cuentas: por id de perfil (si viene de Apify) o por nombre completo
+  const cuentas = {};
   R.forEach(r => {
-    const nombre = norm(String(r.a).split(/\s+/)[0]);
-    const c = r.cols.find(c => norm(c) === nombre);
-    if (c) add(r, 'autor', 'El autor se llama ' + r.a.split(/\s+/)[0] + ', igual que el colaborador que nombra', 30);
-    if (r.rn === 1) add(r, 'nueva', 'Cuenta de Google con una sola reseña', 20);
-    if (/\b(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,}\b/i.test(r.x) && !/\d+(hs|h|km|kg|cm|mm|gb|x)\b/i.test(r.x)) add(r, 'rara', 'Tiene un texto sin sentido (' + (r.x.match(/\b(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,}\b/i) || [''])[0] + ')', 20);
-    if (r.cols.length && r.e === 5 && r.w.length <= 2) add(r, 'solonombre', 'Solo dice el nombre del colaborador', 10);
-    delete r.w; delete r.ws;
+    const nom = palabrasDe(r.a);
+    const k = r.ri ? 'id:' + r.ri : (nom.split(' ').length >= 2 ? 'n:' + nom : null);
+    if (k) (cuentas[k] = cuentas[k] || []).push(r);
+  });
+  Object.values(cuentas).forEach(L => {
+    if (L.length < 2) return;
+    const porT = {}; L.forEach(r => (porT[r.t] = porT[r.t] || []).push(r));
+    // Google permite una sola reseña por cuenta y tienda: dos con el mismo nombre son dos cuentas distintas
+    Object.values(porT).forEach(rs => { if (rs.length < 2) return; const ds = rs.map(r => dia(r.f)), cerca = Math.max(...ds) - Math.min(...ds) <= 7;
+      rs.forEach(r => add(r, 'doble', (cerca ? 'Otra cuenta con el mismo nombre reseñó ' + r.t + ' esa misma semana' : 'Hay otra cuenta con el mismo nombre en ' + r.t), cerca ? 30 : 10)); });
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; if (a.t === b.t) continue;
+      const gap = Math.abs(dia(a.f) - dia(b.f)), exactas = !a.p && !b.p;
+      const ta = palabrasDe(a.x), tb = palabrasDe(b.x);
+      if (ta.length >= 15 && ta.slice(0, 40) === tb.slice(0, 40)) { add(a, 'copia', 'Mismo texto que dejó en ' + b.t, 30); add(b, 'copia', 'Mismo texto que dejó en ' + a.t, 30); }
+      if (exactas && gap <= 1) { add(a, 'multi', 'La misma cuenta reseñó ' + b.t + ' el ' + fmt(b.f), 50); add(b, 'multi', 'La misma cuenta reseñó ' + a.t + ' el ' + fmt(a.f), 50); }
+      else if (gap <= 3) { add(a, 'multi', 'La misma cuenta reseñó ' + b.t + ' en fechas cercanas (aprox. ' + fmt(b.f) + ')', 25); add(b, 'multi', 'La misma cuenta reseñó ' + a.t + ' en fechas cercanas (aprox. ' + fmt(a.f) + ')', 25); }
+    }
+  });
+  // nombres casi iguales (una letra de diferencia) con 7 días o menos entre reseñas
+  const L = R.filter(r => soloLetras(r.a).length >= 6).sort((a, b) => a.f.localeCompare(b.f));
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i], na = soloLetras(a.a), da = dia(a.f);
+    for (let j = i + 1; j < L.length && dia(L[j].f) - da <= 7; j++) {
+      const b = L[j], nb = soloLetras(b.a);
+      if (na !== nb && casiIgual(na, nb)) { add(a, 'parecido', 'Nombre casi igual a "' + b.a + '" (' + b.t + ', ' + fmt(b.f) + ')', 25); add(b, 'parecido', 'Nombre casi igual a "' + a.a + '" (' + a.t + ', ' + fmt(a.f) + ')', 25); }
+    }
+  }
+  R.forEach(r => {
+    if (r.rn === 1) add(r, 'nueva', 'Cuenta de Google con una sola reseña', 15);
+    const m = r.x.match(/\b(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,}\b/i);
+    if (m && !/\d+(hs|h|km|kg|cm|mm|gb|x)\b/i.test(m[0])) add(r, 'rara', 'Texto sin sentido (' + m[0] + ')', 15);
   });
 }
 
@@ -516,11 +524,11 @@ function renderSenales(L) {
   const ks = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]);
   $('senMotivos').innerHTML = ks.length ? ks.map(k => '<li><button data-mot="' + k + '"' + (S.motivo === k ? ' style="color:var(--blue);font-weight:600"' : '') + '>' + esc(MOTIVOS[k]) + '</button><em>' + cuenta[k] + '</em></li>').join('') : '<li><span class="sub">No hay reseñas con señales en este período.</span></li>';
   const m = {};
-  L.forEach(r => r.cols.forEach(c => { const k = c + '|' + r.t; m[k] = m[k] || { c, t: r.t, n: 0, s: 0 }; m[k].n++; if (r.riesgo >= 25) m[k].s++; }));
-  const filas = Object.values(m).filter(x => x.s).sort((a, b) => b.s - a.s || b.s / b.n - a.s / a.n).slice(0, 10);
-  $('senCols').innerHTML = filas.length ? '<thead><tr><th>Colaborador</th><th class="r">Reseñas</th><th class="r">Con señales</th><th class="r">%</th></tr></thead><tbody>' +
-    filas.map(x => '<tr><td><b>' + esc(x.c) + '</b>' + (S.tienda === TODAS ? '<div class="sub">' + esc(x.t) + '</div>' : '') + '</td><td class="r">' + x.n + '</td><td class="r">' + x.s + '</td><td class="r ' + (x.s / x.n >= 0.5 ? 'alta' : '') + '">' + pct(x.s, x.n) + '%</td></tr>').join('') + '</tbody>'
-    : '<tr><td class="empty">Ningún colaborador tiene reseñas con señales en el período.</td></tr>';
+  L.filter(r => r.riesgo >= 25).forEach(r => { const k = palabrasDe(r.a); m[k] = m[k] || { a: r.a, rs: [], p: 0 }; m[k].rs.push(r); m[k].p = Math.max(m[k].p, r.riesgo); });
+  const filas = Object.values(m).sort((a, b) => b.p - a.p || b.rs.length - a.rs.length).slice(0, 12);
+  $('senCols').innerHTML = filas.length ? '<thead><tr><th>Cuenta</th><th>Reseñas</th><th>Motivo</th></tr></thead><tbody>' +
+    filas.map(x => '<tr><td><b>' + esc(x.a) + '</b></td><td>' + x.rs.map(r => esc(r.t) + ' · ' + r.f.split('-').reverse().join('/') + ' · ' + r.e + '★').join('<br>') + '</td><td class="' + (x.p >= 50 ? 'alta' : '') + '">' + esc(x.rs[0].flags[0].txt) + '</td></tr>').join('') + '</tbody>'
+    : '<tr><td class="empty">No hay cuentas con señales en el período.</td></tr>';
 }
 
 function renderTabs() {
@@ -724,7 +732,7 @@ function aRegistro(it, tienda) {
     t: tienda, a: String(it.name || 'Cliente'), e: Number(it.stars) || 0,
     f: isoDe(d), h: pad(d.getHours()) + ':' + pad(d.getMinutes()), r: 'exacta',
     x: String(it.text || it.textTranslated || ''), s: it.responseFromOwnerText ? 1 : 0,
-    rn: Number(it.reviewerNumberOfReviews) || undefined, lg: it.isLocalGuide ? 1 : undefined,
+    rn: Number(it.reviewerNumberOfReviews) || undefined, ri: it.reviewerId || undefined, lg: it.isLocalGuide ? 1 : undefined,
   };
 }
 
